@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DailyPulse Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .wrap { max-width: 480px; margin: 0 auto; }
+    .card { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+    button {
+      border: 0; border-radius: 12px; padding: 10px 14px; font-weight: 600;
+      cursor: pointer; background: var(--accent); color: #062033;
+    }
+    button.secondary { background: #334155; color: var(--text); }
+    button.warn { background: var(--warn); color: #1f1300; }
+    .pill { padding: 6px 10px; border-radius: 999px; background: #0f172a; font-size: 13px; }
+    .muted { color: var(--muted); font-size: 14px; }
+    .word { padding: 10px; border-radius: 12px; background: #0f172a; margin-bottom: 8px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <!-- Экран выбора языка при первом входе -->
+  <div id="langScreen" class="card">
+    <h2 style="margin-top:0">Выберите язык / Оберіть мову / Choose language</h2>
+    <p class="muted">Первый день полностью бесплатный: слова, мини-тест уровня и саморазвитие.</p>
+    <div class="row">
+      <button onclick="setLang('ru')">🇷🇺 Русский</button>
+      <button onclick="setLang('uk')">🇺🇦 Українська</button>
+      <button onclick="setLang('en')">🇬🇧 English</button>
+    </div>
+  </div>
+
+  <!-- Основное приложение -->
+  <div id="appScreen" class="hidden">
+    <div class="card row">
+      <div>
+        <div id="streakBadge" class="pill">🔥 1 день</div>
+        <span id="accessBadge" class="pill" style="margin-left:6px">Day 1 Free</span>
+      </div>
+      <div class="row" style="gap:6px">
+        <button class="secondary" onclick="openLangScreen()">RU/UK/EN</button>
+      </div>
+    </div>
+
+    <div class="card row">
+      <button id="tabEn" onclick="switchTab('en')">🇬🇧 Английский</button>
+      <button id="tabSelf" class="secondary" onclick="switchTab('self')">🧠 Саморазвитие</button>
+    </div>
+
+    <!-- Раздел английского -->
+    <div id="enSection" class="card">
+      <h3 id="enTitle" style="margin-top:0"></h3>
+      <div id="wordsList"></div>
+      <button onclick="startLevelQuiz()" id="quizBtn"></button>
+      <div id="quizBox" class="hidden" style="margin-top:12px"></div>
+    </div>
+
+    <!-- Раздел саморазвития -->
+    <div id="selfSection" class="card hidden">
+      <h3 id="selfTitle" style="margin-top:0"></h3>
+      <div id="topicsList"></div>
+    </div>
+
+    <!-- Монетизация Stars -->
+    <div class="card">
+      <h3 id="shopTitle" style="margin-top:0"></h3>
+      <div class="row">
+        <button class="warn" onclick="buyStars('freeze_25')" id="freezeBtn"></button>
+        <button onclick="buyStars('pass_50')" id="passBtn"></button>
+      </div>
+      <p id="shopHint" class="muted" style="margin-bottom:0"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+const I18N = {
+  ru: {
+    streak: (n) => `🔥 Стрик: ${n} дн.`,
+    freeTag: 'День 1 бесплатно',
+    proTag: 'PRO (1–2 мес.)',
+    enTitle: '5 слов дня + проверка уровня',
+    quizBtn: 'Пройти быстрый тест уровня',
+    selfTitle: 'Темы саморазвития',
+    shopTitle: 'Telegram Stars',
+    freeze: '❄️ Заморозка стрика — 25 ⭐',
+    pass: '⚡ Доступ 1–2 мес. — 50 ⭐',
+    shopHint: 'Оплата открывается через инвойс бота (XTR). После 1-го бесплатного дня понадобится доступ.',
+    locked: 'Доступно со 2-го дня или по тарифу 50 ⭐. Нажмите «Доступ 1–2 мес.».'
+  },
+  uk: {
+    streak: (n) => `🔥 Стрік: ${n} дн.`,
+    freeTag: 'День 1 безкоштовно',
+    proTag: 'PRO (1–2 міс.)',
+    enTitle: '5 слів дня + перевірка рівня',
+    quizBtn: 'Пройти швидкий тест рівня',
+    selfTitle: 'Теми саморозвитку',
+    shopTitle: 'Telegram Stars',
+    freeze: '❄️ Заморозка стріку — 25 ⭐',
+    pass: '⚡ Доступ 1–2 міс. — 50 ⭐',
+    shopHint: 'Оплата відкривається через інвойс бота (XTR). Після 1-го безкоштовного дня потрібен доступ.',
+    locked: 'Доступно з 2-го дня або за тарифом 50 ⭐. Натисніть «Доступ 1–2 міс.».'
+  },
+  en: {
+    streak: (n) => `🔥 Streak: ${n} d`,
+    freeTag: 'Day 1 Free',
+    proTag: 'PRO (1–2 mo)',
+    enTitle: '5 words a day + level check',
+    quizBtn: 'Take quick level quiz',
+    selfTitle: 'Self-development tracks',
+    shopTitle: 'Telegram Stars',
+    freeze: '❄️ Streak freeze — 25 ⭐',
+    pass: '⚡ 1–2 mo pass — 50 ⭐',
+    shopHint: 'Checkout runs via bot invoice (XTR). After Day 1 free, a pass is required.',
+    locked: 'Available from Day 2 or with the 50 ⭐ pass.'
+  }
+};
+
+const WORDS = [
+  ['habit', 'привычка / звичка'],
+  ['focus', 'фокус / концентрація'],
+  ['trade-off', 'компромис'],
+  ['consistency', 'последовательность'],
+  ['burnout', 'выгорание / вигорання']
+];
+
+const SELF_TOPICS = [
+  'Анти-прокрастинация: правило 5 минут',
+  'Глубокий фокус: 1 задача на спринт',
+  'Сон и восстановление энергии',
+  'Финансовая дисциплина и лимиты',
+  'Чтение и конспекты без воды'
+];
+
+const state = {
+  lang: localStorage.getItem('dp_lang') || null,
+  day: Number(localStorage.getItem('dp_day') || 1),
+  streak: Number(localStorage.getItem('dp_streak') || 1),
+  isPro: localStorage.getItem('dp_pro') === '1',
+  tab: 'en'
+};
+
+function setLang(lang) {
+  state.lang = lang;
+  localStorage.setItem('dp_lang', lang);
+  document.getElementById('langScreen').classList.add('hidden');
+  document.getElementById('appScreen').classList.remove('hidden');
+  render();
+}
+
+function openLangScreen() {
+  document.getElementById('appScreen').classList.add('hidden');
+  document.getElementById('langScreen').classList.remove('hidden');
+}
+
+function switchTab(tab) {
+  state.tab = tab;
+  document.getElementById('enSection').classList.toggle('hidden', tab !== 'en');
+  document.getElementById('selfSection').classList.toggle('hidden', tab !== 'self');
+  document.getElementById('tabEn').className = tab === 'en' ? '' : 'secondary';
+  document.getElementById('tabSelf').className = tab === 'self' ? '' : 'secondary';
+}
+
+function hasAccess() {
+  return state.day === 1 || state.isPro;
+}
+
+function render() {
+  const t = I18N[state.lang || 'ru'];
+  document.getElementById('streakBadge').textContent = t.streak(state.streak);
+  document.getElementById('accessBadge').textContent = state.isPro ? t.proTag : t.freeTag;
+  document.getElementById('enTitle').textContent = t.enTitle;
+  document.getElementById('quizBtn').textContent = t.quizBtn;
+  document.getElementById('selfTitle').textContent = t.selfTitle;
+  document.getElementById('shopTitle').textContent = t.shopTitle;
+  document.getElementById('freezeBtn').textContent = t.freeze;
+  document.getElementById('passBtn').textContent = t.pass;
+  document.getElementById('shopHint').textContent = t.shopHint;
+
+  const wordsEl = document.getElementById('wordsList');
+  wordsEl.innerHTML = hasAccess()
+    ? WORDS.map(([w, tr]) => `<div class="word"><b>${w}</b> — <span class="muted">${tr}</span></div>`).join('')
+    : `<div class="word">${t.locked}</div>`;
+
+  const topicsEl = document.getElementById('topicsList');
+  topicsEl.innerHTML = hasAccess()
+    ? SELF_TOPICS.map(item => `<div class="word">${item}</div>`).join('')
+    : `<div class="word">${t.locked}</div>`;
+}
+
+function startLevelQuiz() {
+  const box = document.getElementById('quizBox');
+  box.classList.remove('hidden');
+  box.innerHTML = `
+    <div class="word">
+      <div><b>"consistency"</b> — это:</div>
+      <div class="row" style="margin-top:8px">
+        <button onclick="finishQuiz(true)">Последовательность</button>
+        <button class="secondary" onclick="finishQuiz(false)">Усталость</button>
+      </div>
+    </div>`;
+}
+
+function finishQuiz(ok) {
+  state.streak += ok ? 1 : 0;
+  localStorage.setItem('dp_streak', state.streak);
+  alert(ok ? 'Уровень подтверждён (A2–B1). Стрик обновлён!' : 'Пока базовый (A1). Попробуйте ещё раз.');
+  render();
+}
+
+function buyStars(sku) {
+  // Для реальной оплаты в Telegram отправьте событие в бота через tg.sendData(JSON.stringify({ sku }))
+  // либо откройте invoiceUrl, полученный с вашего бэкенда через tg.openInvoice(url).
+  if (tg?.sendData) {
+    tg.sendData(JSON.stringify({ action: 'buy_stars', sku }));
+  }
+  if (sku === 'pass_50') {
+    state.isPro = true;
+    localStorage.setItem('dp_pro', '1');
+  } else if (sku === 'freeze_25') {
+    state.streak += 1;
+    localStorage.setItem('dp_streak', state.streak);
+  }
+  render();
+}
+
+if (state.lang) {
+  document.getElementById('langScreen').classList.add('hidden');
+  document.getElementById('appScreen').classList.remove('hidden');
+  render();
+}
+</script>
+</body>
+</html>
