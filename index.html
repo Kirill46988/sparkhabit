@@ -12,7 +12,6 @@
       --text: #f8fafc;
       --muted: #94a3b8;
       --accent: #38bdf8;
-      --ok: #22c55e;
       --warn: #f59e0b;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
@@ -20,6 +19,7 @@
     .wrap { max-width: 480px; margin: 0 auto; }
     .card { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+    .stack { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
     button {
       border: 0; border-radius: 12px; padding: 10px 14px; font-weight: 600;
       cursor: pointer; background: var(--accent); color: #062033;
@@ -29,19 +29,67 @@
     .pill { padding: 6px 10px; border-radius: 999px; background: #0f172a; font-size: 13px; }
     .muted { color: var(--muted); font-size: 14px; }
     .word { padding: 10px; border-radius: 12px; background: #0f172a; margin-bottom: 8px; }
+    .progress { height: 6px; border-radius: 999px; background: #0f172a; overflow: hidden; margin-bottom: 12px; }
+    .progress > div { height: 100%; background: var(--accent); transition: width .25s ease; }
     .hidden { display: none; }
   </style>
 </head>
 <body>
 <div class="wrap">
-  <!-- Экран выбора языка при первом входе -->
+  <!-- 1. Язык -->
   <div id="langScreen" class="card">
+    <div class="progress"><div style="width:25%"></div></div>
     <h2 style="margin-top:0">Выберите язык / Оберіть мову / Choose language</h2>
-    <p class="muted">Первый день полностью бесплатный: слова, мини-тест уровня и саморазвитие.</p>
+    <p class="muted">Сначала настроим профиль и проверим базу — первый день бесплатно.</p>
     <div class="row">
-      <button onclick="setLang('ru')">🇷🇺 Русский</button>
-      <button onclick="setLang('uk')">🇺🇦 Українська</button>
-      <button onclick="setLang('en')">🇬🇧 English</button>
+      <button onclick="pickLang('ru')">🇷🇺 Русский</button>
+      <button onclick="pickLang('uk')">🇺🇦 Українська</button>
+      <button onclick="pickLang('en')">🇬🇧 English</button>
+    </div>
+  </div>
+
+  <!-- 2. Приветствие / проверка -->
+  <div id="introScreen" class="card hidden">
+    <div class="progress"><div style="width:50%"></div></div>
+    <h2 id="introTitle" style="margin-top:0"></h2>
+    <p id="introDesc" class="muted"></p>
+    <div class="stack">
+      <button id="startCheckBtn" onclick="goCheck()"></button>
+      <button class="secondary" onclick="backToLang()" id="backLangBtn"></button>
+    </div>
+  </div>
+
+  <!-- 3. Быстрая проверка уровня и цели -->
+  <div id="checkScreen" class="card hidden">
+    <div class="progress"><div style="width:75%"></div></div>
+    <h3 id="checkTitle" style="margin-top:0"></h3>
+    <p id="checkQ1" class="muted"></p>
+    <div class="row" style="justify-content:flex-start">
+      <button class="secondary" onclick="setLevel('A1', this)">A1 (новичок)</button>
+      <button class="secondary" onclick="setLevel('A2', this)">A2 (база)</button>
+      <button class="secondary" onclick="setLevel('B1+', this)">B1+ (уверенно)</button>
+    </div>
+
+    <p id="checkQ2" class="muted" style="margin-top:14px"></p>
+    <div class="row" style="justify-content:flex-start">
+      <button class="secondary" onclick="setGoal('focus', this)">Фокус</button>
+      <button class="secondary" onclick="setGoal('anti-proc', this)">Анти-прокрастинация</button>
+      <button class="secondary" onclick="setGoal('routine', this)">Режим</button>
+    </div>
+
+    <div class="stack" style="margin-top:16px">
+      <button id="finishCheckBtn" onclick="showPlan()"></button>
+    </div>
+  </div>
+
+  <!-- 4. Итоговый план перед входом -->
+  <div id="planScreen" class="card hidden">
+    <div class="progress"><div style="width:100%"></div></div>
+    <h3 id="planTitle" style="margin-top:0"></h3>
+    <div id="planSummary" class="word"></div>
+    <div class="stack">
+      <button id="enterAppBtn" onclick="enterApp()"></button>
+      <button class="secondary" onclick="goCheck()" id="retakeBtn"></button>
     </div>
   </div>
 
@@ -49,20 +97,19 @@
   <div id="appScreen" class="hidden">
     <div class="card row">
       <div>
-        <div id="streakBadge" class="pill">🔥 1 день</div>
-        <span id="accessBadge" class="pill" style="margin-left:6px">Day 1 Free</span>
+        <div id="streakBadge" class="pill"></div>
+        <span id="accessBadge" class="pill" style="margin-left:6px"></span>
       </div>
       <div class="row" style="gap:6px">
-        <button class="secondary" onclick="openLangScreen()">RU/UK/EN</button>
+        <button class="secondary" onclick="restartOnboarding()">Onboarding</button>
       </div>
     </div>
 
     <div class="card row">
-      <button id="tabEn" onclick="switchTab('en')">🇬🇧 Английский</button>
-      <button id="tabSelf" class="secondary" onclick="switchTab('self')">🧠 Саморазвитие</button>
+      <button id="tabEn" onclick="switchTab('en')"></button>
+      <button id="tabSelf" class="secondary" onclick="switchTab('self')"></button>
     </div>
 
-    <!-- Раздел английского -->
     <div id="enSection" class="card">
       <h3 id="enTitle" style="margin-top:0"></h3>
       <div id="wordsList"></div>
@@ -70,13 +117,11 @@
       <div id="quizBox" class="hidden" style="margin-top:12px"></div>
     </div>
 
-    <!-- Раздел саморазвития -->
     <div id="selfSection" class="card hidden">
       <h3 id="selfTitle" style="margin-top:0"></h3>
       <div id="topicsList"></div>
     </div>
 
-    <!-- Монетизация Stars -->
     <div class="card">
       <h3 id="shopTitle" style="margin-top:0"></h3>
       <div class="row">
@@ -94,35 +139,74 @@ if (tg) { tg.ready(); tg.expand(); }
 
 const I18N = {
   ru: {
+    introTitle: 'Добро пожаловать в DailyPulse',
+    introDesc: 'Сначала короткая проверка: оценим старт по английскому и подберём трек саморазвития.',
+    startCheck: 'Пройти проверку (30 сек)',
+    backLang: 'Сменить язык',
+    checkTitle: 'Быстрая диагностика',
+    checkQ1: '1. Как оцениваешь свой английский?',
+    checkQ2: '2. Что сейчас важнее в саморазвитии?',
+    finishCheck: 'Собрать мой план',
+    planTitle: 'Твой персональный план готов',
+    enterApp: 'Открыть тренажёр',
+    retake: 'Пройти заново',
     streak: (n) => `🔥 Стрик: ${n} дн.`,
     freeTag: 'День 1 бесплатно',
     proTag: 'PRO (1–2 мес.)',
+    tabEn: '🇬🇧 Английский',
+    tabSelf: '🧠 Саморазвитие',
     enTitle: '5 слов дня + проверка уровня',
     quizBtn: 'Пройти быстрый тест уровня',
     selfTitle: 'Темы саморазвития',
     shopTitle: 'Telegram Stars',
     freeze: '❄️ Заморозка стрика — 25 ⭐',
     pass: '⚡ Доступ 1–2 мес. — 50 ⭐',
-    shopHint: 'Оплата открывается через инвойс бота (XTR). После 1-го бесплатного дня понадобится доступ.',
-    locked: 'Доступно со 2-го дня или по тарифу 50 ⭐. Нажмите «Доступ 1–2 мес.».'
+    shopHint: 'Оплата через инвойс бота (XTR). После 1-го бесплатного дня понадобится доступ.',
+    locked: 'Доступно со 2-го дня или по тарифу 50 ⭐.'
   },
   uk: {
+    introTitle: 'Вітаємо в DailyPulse',
+    introDesc: 'Спочатку коротка перевірка: оцінимо старт з англійської та підберемо трек саморозвитку.',
+    startCheck: 'Пройти перевірку (30 сек)',
+    backLang: 'Змінити мову',
+    checkTitle: 'Швидка діагностика',
+    checkQ1: '1. Як оцінюєш свою англійську?',
+    checkQ2: '2. Що зараз важливіше у саморозвитку?',
+    finishCheck: 'Зібрати мій план',
+    planTitle: 'Твій персональний план готовий',
+    enterApp: 'Відкрити тренажер',
+    retake: 'Пройти заново',
     streak: (n) => `🔥 Стрік: ${n} дн.`,
     freeTag: 'День 1 безкоштовно',
     proTag: 'PRO (1–2 міс.)',
+    tabEn: '🇬🇧 Англійська',
+    tabSelf: '🧠 Саморозвиток',
     enTitle: '5 слів дня + перевірка рівня',
     quizBtn: 'Пройти швидкий тест рівня',
     selfTitle: 'Теми саморозвитку',
     shopTitle: 'Telegram Stars',
     freeze: '❄️ Заморозка стріку — 25 ⭐',
     pass: '⚡ Доступ 1–2 міс. — 50 ⭐',
-    shopHint: 'Оплата відкривається через інвойс бота (XTR). Після 1-го безкоштовного дня потрібен доступ.',
-    locked: 'Доступно з 2-го дня або за тарифом 50 ⭐. Натисніть «Доступ 1–2 міс.».'
+    shopHint: 'Оплата через інвойс бота (XTR). Після 1-го безкоштовного дня потрібен доступ.',
+    locked: 'Доступно з 2-го дня або за тарифом 50 ⭐.'
   },
   en: {
+    introTitle: 'Welcome to DailyPulse',
+    introDesc: 'Quick check first: estimate your English level and pick a self-growth track.',
+    startCheck: 'Start quick check (30s)',
+    backLang: 'Change language',
+    checkTitle: 'Quick check',
+    checkQ1: '1. How would you rate your English?',
+    checkQ2: '2. Main self-development focus right now?',
+    finishCheck: 'Build my plan',
+    planTitle: 'Your plan is ready',
+    enterApp: 'Open trainer',
+    retake: 'Retake check',
     streak: (n) => `🔥 Streak: ${n} d`,
     freeTag: 'Day 1 Free',
     proTag: 'PRO (1–2 mo)',
+    tabEn: '🇬🇧 English',
+    tabSelf: '🧠 Self-growth',
     enTitle: '5 words a day + level check',
     quizBtn: 'Take quick level quiz',
     selfTitle: 'Self-development tracks',
@@ -151,24 +235,63 @@ const SELF_TOPICS = [
 ];
 
 const state = {
-  lang: localStorage.getItem('dp_lang') || null,
+  lang: localStorage.getItem('dp_lang') || 'ru',
+  onboarded: localStorage.getItem('dp_onboarded') === '1',
+  level: localStorage.getItem('dp_level') || 'A2',
+  goal: localStorage.getItem('dp_goal') || 'focus',
   day: Number(localStorage.getItem('dp_day') || 1),
   streak: Number(localStorage.getItem('dp_streak') || 1),
   isPro: localStorage.getItem('dp_pro') === '1',
   tab: 'en'
 };
 
-function setLang(lang) {
-  state.lang = lang;
-  localStorage.setItem('dp_lang', lang);
-  document.getElementById('langScreen').classList.add('hidden');
-  document.getElementById('appScreen').classList.remove('hidden');
-  render();
+function showScreen(id) {
+  ['langScreen', 'introScreen', 'checkScreen', 'planScreen', 'appScreen'].forEach(s => {
+    document.getElementById(s).classList.toggle('hidden', s !== id);
+  });
 }
 
-function openLangScreen() {
-  document.getElementById('appScreen').classList.add('hidden');
-  document.getElementById('langScreen').classList.remove('hidden');
+function pickLang(lang) {
+  state.lang = lang;
+  localStorage.setItem('dp_lang', lang);
+  applyTexts();
+  showScreen('introScreen');
+}
+
+function backToLang() { showScreen('langScreen'); }
+function goCheck() { applyTexts(); showScreen('checkScreen'); }
+
+function setLevel(lvl, btn) {
+  state.level = lvl;
+  localStorage.setItem('dp_level', lvl);
+  btn.parentElement.querySelectorAll('button').forEach(b => b.classList.add('secondary'));
+  btn.classList.remove('secondary');
+}
+
+function setGoal(goal, btn) {
+  state.goal = goal;
+  localStorage.setItem('dp_goal', goal);
+  btn.parentElement.querySelectorAll('button').forEach(b => b.classList.add('secondary'));
+  btn.classList.remove('secondary');
+}
+
+function showPlan() {
+  const t = I18N[state.lang];
+  document.getElementById('planSummary').innerHTML =
+    `<b>Level:</b> ${state.level}<br><b>Focus:</b> ${state.goal}<br><b>Mode:</b> Day 1 Free`;
+  applyTexts();
+  showScreen('planScreen');
+}
+
+function enterApp() {
+  state.onboarded = true;
+  localStorage.setItem('dp_onboarded', '1');
+  renderApp();
+  showScreen('appScreen');
+}
+
+function restartOnboarding() {
+  showScreen('langScreen');
 }
 
 function switchTab(tab) {
@@ -179,29 +302,43 @@ function switchTab(tab) {
   document.getElementById('tabSelf').className = tab === 'self' ? '' : 'secondary';
 }
 
-function hasAccess() {
-  return state.day === 1 || state.isPro;
+function hasAccess() { return state.day === 1 || state.isPro; }
+
+function applyTexts() {
+  const t = I18N[state.lang] || I18N.ru;
+  document.getElementById('introTitle').textContent = t.introTitle;
+  document.getElementById('introDesc').textContent = t.introDesc;
+  document.getElementById('startCheckBtn').textContent = t.startCheck;
+  document.getElementById('backLangBtn').textContent = t.backLang;
+  document.getElementById('checkTitle').textContent = t.checkTitle;
+  document.getElementById('checkQ1').textContent = t.checkQ1;
+  document.getElementById('checkQ2').textContent = t.checkQ2;
+  document.getElementById('finishCheckBtn').textContent = t.finishCheck;
+  document.getElementById('planTitle').textContent = t.planTitle;
+  document.getElementById('enterAppBtn').textContent = t.enterApp;
+  document.getElementById('retakeBtn').textContent = t.retake;
 }
 
-function render() {
-  const t = I18N[state.lang || 'ru'];
+function renderApp() {
+  const t = I18N[state.lang] || I18N.ru;
+  applyTexts();
   document.getElementById('streakBadge').textContent = t.streak(state.streak);
   document.getElementById('accessBadge').textContent = state.isPro ? t.proTag : t.freeTag;
-  document.getElementById('enTitle').textContent = t.enTitle;
+  document.getElementById('tabEn').textContent = t.tabEn;
+  document.getElementById('tabSelf').textContent = t.tabSelf;
+  document.getElementById('enTitle').textContent = `${t.enTitle} (${state.level})`;
   document.getElementById('quizBtn').textContent = t.quizBtn;
-  document.getElementById('selfTitle').textContent = t.selfTitle;
+  document.getElementById('selfTitle').textContent = `${t.selfTitle} · ${state.goal}`;
   document.getElementById('shopTitle').textContent = t.shopTitle;
   document.getElementById('freezeBtn').textContent = t.freeze;
   document.getElementById('passBtn').textContent = t.pass;
   document.getElementById('shopHint').textContent = t.shopHint;
 
-  const wordsEl = document.getElementById('wordsList');
-  wordsEl.innerHTML = hasAccess()
+  document.getElementById('wordsList').innerHTML = hasAccess()
     ? WORDS.map(([w, tr]) => `<div class="word"><b>${w}</b> — <span class="muted">${tr}</span></div>`).join('')
     : `<div class="word">${t.locked}</div>`;
 
-  const topicsEl = document.getElementById('topicsList');
-  topicsEl.innerHTML = hasAccess()
+  document.getElementById('topicsList').innerHTML = hasAccess()
     ? SELF_TOPICS.map(item => `<div class="word">${item}</div>`).join('')
     : `<div class="word">${t.locked}</div>`;
 }
@@ -222,13 +359,11 @@ function startLevelQuiz() {
 function finishQuiz(ok) {
   state.streak += ok ? 1 : 0;
   localStorage.setItem('dp_streak', state.streak);
-  alert(ok ? 'Уровень подтверждён (A2–B1). Стрик обновлён!' : 'Пока базовый (A1). Попробуйте ещё раз.');
-  render();
+  alert(ok ? 'Уровень подтверждён. Стрик обновлён!' : 'Пока базовый. Попробуйте ещё раз.');
+  renderApp();
 }
 
 function buyStars(sku) {
-  // Для реальной оплаты в Telegram отправьте событие в бота через tg.sendData(JSON.stringify({ sku }))
-  // либо откройте invoiceUrl, полученный с вашего бэкенда через tg.openInvoice(url).
   if (tg?.sendData) {
     tg.sendData(JSON.stringify({ action: 'buy_stars', sku }));
   }
@@ -239,13 +374,14 @@ function buyStars(sku) {
     state.streak += 1;
     localStorage.setItem('dp_streak', state.streak);
   }
-  render();
+  renderApp();
 }
 
-if (state.lang) {
-  document.getElementById('langScreen').classList.add('hidden');
-  document.getElementById('appScreen').classList.remove('hidden');
-  render();
+if (state.onboarded) {
+  renderApp();
+  showScreen('appScreen');
+} else {
+  showScreen('langScreen');
 }
 </script>
 </body>
